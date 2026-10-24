@@ -47,7 +47,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	elif event is InputEventMouseMotion and _dragging:
 		_yaw -= event.relative.x * orbit_sensitivity
-		_pitch -= event.relative.y * orbit_sensitivity
+		_pitch += event.relative.y * orbit_sensitivity
 		_pitch = clampf(_pitch, deg_to_rad(-85.0), deg_to_rad(85.0))
 		_apply_camera_transform()
 		get_viewport().set_input_as_handled()

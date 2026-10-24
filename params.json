@@ -1,6 +1,7 @@
 {
-  "supports":["base", null, null, "cone", null],
-  "length": [1, 1, 2, 3],
+  "supports":["base", "base", null, "base"],
+  "length": [1, 1, 5],
+
   "f_x": [0, 0, 0, 0, 0],
   "f_y": [1, 0, 0, 0, 0],
   "M": [0, 0, 0, 0, 1],

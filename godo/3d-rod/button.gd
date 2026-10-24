@@ -1,7 +1,7 @@
 extends Button
 
-const BLENDER_EXECUTABLE := "blender"
-const BLENDER_SCRIPT_PATH := "D:\\курсач\\build_rod.py"
+const BLENDER_EXECUTABLE_NAME := "blender"
+const BLENDER_INSTALL_ROOT := "C:/Program Files/Blender Foundation"
 const MODEL_PATH := "res://models/rod.fbx"
 
 var _blender_thread: Thread
@@ -38,15 +38,28 @@ func _on_pressed() -> void:
 	if _blender_thread != null:
 		return
 
+	var blender_executable := _find_blender_executable()
+	if blender_executable.is_empty():
+		text = "Blender не найден"
+		push_error("Не найден Blender. Добавьте blender.exe в PATH или установите его в стандартную папку.")
+		return
+
+	var project_directory := ProjectSettings.globalize_path("res://")
+	var blender_script_path := project_directory.path_join("../../build_rod.py").simplify_path()
+	if not FileAccess.file_exists(blender_script_path):
+		text = "Скрипт не найден"
+		push_error("Не найден скрипт генерации Blender: %s" % blender_script_path)
+		return
+
 	var arguments := PackedStringArray([
 		"--background",
 		"--python-exit-code",
 		"1",
 		"--python",
-		BLENDER_SCRIPT_PATH,
+		blender_script_path,
 	])
 	var thread := Thread.new()
-	var start_error := thread.start(_run_blender.bind(arguments))
+	var start_error := thread.start(_run_blender.bind(blender_executable, arguments))
 	if start_error != OK:
 		disabled = false
 		text = "Ошибка запуска"
@@ -59,9 +72,27 @@ func _on_pressed() -> void:
 	print("Генерация модели запущена в фоновом режиме.")
 
 
-func _run_blender(arguments: PackedStringArray) -> Dictionary:
+func _find_blender_executable() -> String:
+	var executable_name := BLENDER_EXECUTABLE_NAME + ".exe"
+	for directory in OS.get_environment("PATH").split(";"):
+		var candidate := directory.strip_edges().trim_prefix('"').trim_suffix('"').path_join(executable_name)
+		if FileAccess.file_exists(candidate):
+			return candidate
+
+	if DirAccess.dir_exists_absolute(BLENDER_INSTALL_ROOT):
+		var install_directories := DirAccess.get_directories_at(BLENDER_INSTALL_ROOT)
+		install_directories.sort()
+		for index in range(install_directories.size() - 1, -1, -1):
+			var candidate := BLENDER_INSTALL_ROOT.path_join(install_directories[index]).path_join("blender.exe")
+			if FileAccess.file_exists(candidate):
+				return candidate
+
+	return ""
+
+
+func _run_blender(blender_executable: String, arguments: PackedStringArray) -> Dictionary:
 	var output: Array[String] = []
-	var exit_code := OS.execute(BLENDER_EXECUTABLE, arguments, output, true, false)
+	var exit_code := OS.execute(blender_executable, arguments, output, true, false)
 	return {
 		"exit_code": exit_code,
 		"output": output,
