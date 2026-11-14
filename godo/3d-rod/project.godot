@@ -13,11 +13,10 @@ config_version=5
 config/name="3DRod"
 run/main_scene="uid://bdonocbj4dsc0"
 config/features=PackedStringArray("4.7", "Forward Plus")
-config/icon="res://icon.svg"
+config/icon="res://application_icon.png"
 
 [display]
 
-window/size/resizable=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
