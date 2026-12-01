@@ -11,9 +11,9 @@ config_version=5
 [application]
 
 config/name="3DRod"
-run/main_scene="uid://bdonocbj4dsc0"
+run/main_scene="res://scenes/workspace.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
-config/icon="res://application_icon.png"
+config/icon="res://assets/icons/application_icon.png"
 
 [display]
 

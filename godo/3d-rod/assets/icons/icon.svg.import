@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://fw1vhpi1xpym"
-path="res://.godot/imported/app_mark.svg-da413270addd4394de7dca82383345dd.ctex"
+uid="uid://cc1745d5tmybn"
+path="res://.godot/imported/icon.svg-7c8e6dfe2213e2029f33175ecfc9166b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://app_mark.svg"
-dest_files=["res://.godot/imported/app_mark.svg-da413270addd4394de7dca82383345dd.ctex"]
+source_file="res://assets/icons/icon.svg"
+dest_files=["res://.godot/imported/icon.svg-7c8e6dfe2213e2029f33175ecfc9166b.ctex"]
 
 [params]
 

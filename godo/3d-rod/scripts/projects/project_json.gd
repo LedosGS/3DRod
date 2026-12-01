@@ -1,5 +1,7 @@
 extends RefCounted
 
+const RodData = preload("res://scripts/projects/rod_data.gd")
+
 static func read_project(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
@@ -18,6 +20,11 @@ static func write_project(path: String, data: Dictionary) -> String:
 	var problem := validate_project(data)
 	if not problem.is_empty():
 		return problem
+	var contents := data.duplicate()
+	contents.erase("name")
+	return write_text_safely(path, JSON.stringify(contents, "\t", true, true))
+
+static func write_text_safely(path: String, serialized: String) -> String:
 	var suffix := str(Time.get_ticks_usec())
 	var temp_path := path + ".3drod-" + suffix + ".tmp"
 	var backup_path := path + ".3drod-" + suffix + ".bak"
@@ -28,7 +35,6 @@ static func write_project(path: String, data: Dictionary) -> String:
 	var file := FileAccess.open(temp_path, FileAccess.WRITE)
 	if file == null:
 		return "Не удалось сохранить файл: %s" % error_string(FileAccess.get_open_error())
-	var serialized := JSON.stringify(data, "\t", true, true)
 	file.store_string(serialized)
 	file.flush()
 	var error := file.get_error()
@@ -65,18 +71,22 @@ static func write_project(path: String, data: Dictionary) -> String:
 
 static func validate_project(data: Variant) -> String:
 	if not data is Dictionary:
-		return "Проект должен быть объектом JSON."
-	if not data.get("name") is String or String(data["name"]).strip_edges().is_empty():
-		return "В проекте не указано название."
+		return "Проект должен быть объектом."
 	if not data.get("settings") is Dictionary:
 		return "Некорректные настройки проекта."
-	if not data.get("rods") is Array or data["rods"].size() < 2:
-		return "В проекте должно быть не менее двух участков."
+	if not data.get("rods") is Array or data["rods"].size() < RodData.MIN_SECTIONS:
+		return "В проекте должен быть хотя бы один участок."
 	if not data.get("points") is Array or data["points"].size() != data["rods"].size() + 1:
-		return "Количество точек должно быть на одну больше количества участков."
+		return "Количество узлов должно быть на один больше количества участков."
 	for point in data["points"]:
 		if not point is Dictionary:
-			return "Параметры точки должны быть объектом."
+			return "Параметры узла должны быть объектом."
+		if point.has("support") and point["support"] not in RodData.SUPPORTS:
+			return "Неизвестный тип опоры узла."
+		if point.has("force"):
+			var force: Variant = point["force"]
+			if (typeof(force) != TYPE_INT and typeof(force) != TYPE_FLOAT) or not is_finite(float(force)) or absf(float(force)) > 1.0e12:
+				return "Некорректное значение силы узла."
 	for rod in data["rods"]:
 		if not rod is Dictionary:
 			return "Параметры участка должны быть объектом."
@@ -88,4 +98,15 @@ static func validate_project(data: Variant) -> String:
 				return "Длина и площадь должны быть положительными и находиться в допустимом диапазоне."
 			if key == "force" and absf(float(value)) > 1.0e12:
 				return "Сила выходит за допустимый диапазон."
+		if rod.has("shape") and rod["shape"] not in RodData.SHAPES:
+			return "Неизвестная форма сечения."
+		for key in RodData.DIMENSIONS + ["sigma", "elasticity"]:
+			if not rod.has(key):
+				continue
+			var value: Variant = rod[key]
+			var minimum := RodData.MIN_GEOMETRY if RodData.is_geometry(key) else 0.0
+			if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)) or float(value) < minimum or float(value) > RodData.limit(key):
+				return "Некорректное значение параметра участка: %s." % RodData.LABELS[key]
+		if RodData.shape(rod) != "area" and RodData.section_area(rod) > RodData.MAX_AREA:
+			return "Площадь сечения превышает 1000 м²."
 	return ""
