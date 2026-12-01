@@ -7,6 +7,10 @@ const SUPPORTS := ["none", "fixed", "pinned"]
 const SECTION_FIELDS := ["length", "area", "radius", "width", "height", "sigma", "elasticity", "force"]
 const DIMENSIONS := ["radius", "width", "height"]
 const DEFAULTS := {"length": 1.0, "area": 0.3, "radius": 0.3090193616, "width": 0.5477225575, "height": 0.5477225575, "sigma": 0.0, "elasticity": 0.0, "force": 0.0, "node_force": 0.0}
+const VARIABLE_DEFAULTS := {
+	"length": 1.0, "area": 0.3, "radius": 1.0, "width": 1.0, "height": 1.0,
+	"sigma": 1.0e6, "elasticity": 1.0e9, "force": 1.0, "node_force": 1.0,
+}
 const LABELS := {"length": "Длина", "area": "Площадь", "radius": "Радиус", "width": "Ширина / основание", "height": "Высота", "sigma": "Допускаемое напряжение [σ]", "elasticity": "Модуль упругости E", "force": "Распределённая нагрузка", "node_force": "Сосредоточенная сила"}
 const SYMBOLS := {"length": "L", "area": "A", "radius": "r", "width": "b", "height": "h", "sigma": "σ", "elasticity": "E", "force": "q", "node_force": "F"}
 const MAX_LENGTH := 100.0
@@ -28,16 +32,33 @@ static func shape_fields(section_shape: String) -> Array:
 static func support(point: Dictionary, endpoint: bool) -> String:
 	return point.get("support", "fixed" if endpoint else "none")
 
+static func field(key: String) -> String:
+	return "force" if key == "node_force" else key
+
 static func value(record: Dictionary, key: String) -> float:
-	var field := "force" if key == "node_force" else key
-	return float(record.get(field, DEFAULTS[key]))
+	return float(record.get(field(key), DEFAULTS[key]))
 
-static func is_symbolic(record: Dictionary, key: String) -> bool:
-	var symbols: Variant = record.get("symbols", {})
-	return symbols is Dictionary and symbols.get(key, false) == true
+# The resolved values in SI stay in the project for the model and solver.
+static func multiplier(record: Dictionary, key: String, base: float) -> float:
+	var multipliers: Variant = record.get("multipliers", {})
+	var stored: Variant = multipliers.get(key) if multipliers is Dictionary else null
+	var resolved := value(record, key)
+	if typeof(stored) in [TYPE_INT, TYPE_FLOAT] and is_finite(stored) and float(stored) * base == resolved:
+		return float(stored)
+	return resolved / base if base != 0.0 else 0.0
 
-static func symbol(key: String, index: int) -> String:
-	return "%s%d" % [SYMBOLS[key], index + 1]
+static func set_multiplier(record: Dictionary, key: String, coefficient: Variant) -> void:
+	var multipliers: Variant = record.get("multipliers", {})
+	if not multipliers is Dictionary:
+		multipliers = {}
+	if coefficient == null:
+		multipliers.erase(key)
+	else:
+		multipliers[key] = coefficient
+	if multipliers.is_empty():
+		record.erase("multipliers")
+	else:
+		record["multipliers"] = multipliers
 
 static func section_area(rod: Dictionary) -> float:
 	match shape(rod):

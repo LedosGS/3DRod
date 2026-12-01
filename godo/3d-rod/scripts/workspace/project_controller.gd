@@ -36,6 +36,7 @@ func _setup_project_dialogs() -> void:
 
 	w.open_dialog = FileDialog.new()
 	w.open_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	w.open_dialog.use_native_dialog = true
 	w.open_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	w.open_dialog.filters = PackedStringArray(["*.json ; Проекты JSON", "*.xml ; Проекты XML"])
 	w.open_dialog.file_selected.connect(Callable(w, "_open_project_file"))
@@ -43,6 +44,7 @@ func _setup_project_dialogs() -> void:
 
 	w.save_dialog = FileDialog.new()
 	w.save_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	w.save_dialog.use_native_dialog = true
 	w.save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	w.save_dialog.filters = PackedStringArray(["*.json ; Проекты JSON", "*.xml ; Проекты XML"])
 	w.save_dialog.file_selected.connect(Callable(w, "_on_save_file_selected"))
@@ -138,21 +140,23 @@ func _capture_active_project() -> void:
 	var steps := {}
 	for key in Config.RodData.SECTION_FIELDS:
 		units[key] = Config.PARAMETER_UNITS[key][w.parameter_unit_indices[key]][0]
-		steps[key] = Config.PARAMETER_STEPS[w.parameter_step_indices[key]]
+		steps[key] = Config.PARAMETER_STEPS[w.parameters_controller.step_indices[key]]
 	settings["units"] = units
 	settings["steps"] = steps
+	settings["variable_mode"] = w.parameters_controller.variable_mode
+	settings["variable_values"] = w.parameters_controller.variable_values.duplicate()
 	var node_settings: Variant = settings.get("points", {})
 	if not node_settings is Dictionary:
 		node_settings = {}
 	var node_units: Variant = node_settings.get("units", {})
 	if not node_units is Dictionary:
 		node_units = {}
+	node_units["force"] = Config.PARAMETER_UNITS["node_force"][w.parameter_unit_indices["node_force"]][0]
+	node_settings["units"] = node_units
 	var node_steps: Variant = node_settings.get("steps", {})
 	if not node_steps is Dictionary:
 		node_steps = {}
-	node_units["force"] = Config.PARAMETER_UNITS["node_force"][w.parameter_unit_indices["node_force"]][0]
-	node_steps["force"] = Config.PARAMETER_STEPS[w.parameter_step_indices["node_force"]]
-	node_settings["units"] = node_units
+	node_steps["force"] = Config.PARAMETER_STEPS[w.parameters_controller.step_indices["node_force"]]
 	node_settings["steps"] = node_steps
 	settings["points"] = node_settings
 	settings["zoom_visible_sections"] = w.zoom_visible_sections
@@ -186,38 +190,24 @@ func _activate_project(index: int) -> void:
 	var units: Variant = settings.get("units", {})
 	if not units is Dictionary:
 		units = {}
+	w.parameters_controller.restore_variables(settings)
 	var steps: Variant = settings.get("steps", {})
 	if not steps is Dictionary:
 		steps = {}
 	for key in Config.RodData.SECTION_FIELDS:
-		var unit_index: int = w._unit_setting_index(key, units.get(key, ""))
-		var step_index: int = w._step_setting_index(steps.get(key, 1.0))
-		w.parameter_unit_indices[key] = unit_index
-		w.parameter_step_indices[key] = step_index
-		var units_control: OptionButton = w.parameter_unit_selectors[key]
-		var steps_control: OptionButton = w.parameter_step_selectors[key]
-		var input: SpinBox = w.parameter_inputs[key]
-		units_control.select(unit_index)
-		steps_control.select(step_index)
-		input.custom_arrow_step = Config.PARAMETER_STEPS[step_index]
+		w.parameter_unit_indices[key] = w._unit_setting_index(key, units.get(key, ""))
+		w.parameters_controller.restore_step(key, steps.get(key, 1.0))
 	var node_settings: Variant = settings.get("points", {})
 	if not node_settings is Dictionary:
 		node_settings = {}
 	var node_units: Variant = node_settings.get("units", {})
 	if not node_units is Dictionary:
 		node_units = {}
+	w.parameter_unit_indices["node_force"] = w._unit_setting_index("node_force", node_units.get("force", ""))
 	var node_steps: Variant = node_settings.get("steps", {})
 	if not node_steps is Dictionary:
 		node_steps = {}
-	var node_unit_index: int = w._unit_setting_index("node_force", node_units.get("force", ""))
-	var node_step_index: int = w._step_setting_index(node_steps.get("force", 1.0))
-	w.parameter_unit_indices["node_force"] = node_unit_index
-	w.parameter_step_indices["node_force"] = node_step_index
-	var node_unit_control: OptionButton = w.parameter_unit_selectors["node_force"]
-	var node_step_control: OptionButton = w.parameter_step_selectors["node_force"]
-	node_unit_control.select(node_unit_index)
-	node_step_control.select(node_step_index)
-	w.node_force_input.custom_arrow_step = Config.PARAMETER_STEPS[node_step_index]
+	w.parameters_controller.restore_step("node_force", node_steps.get("force", 1.0))
 	w.zoom_visible_sections = w._safe_setting_int(settings.get("zoom_visible_sections", Config.DEFAULT_VISIBLE_SECTIONS), 1, maxi(w.section_count, Config.DEFAULT_VISIBLE_SECTIONS), Config.DEFAULT_VISIBLE_SECTIONS)
 	w.real_dimensions = settings.get("real_dimensions", false) == true
 	w.dimensions_button.set_pressed_no_signal(w.real_dimensions)
@@ -260,21 +250,15 @@ func _safe_setting_int(value: Variant, minimum: int, maximum: int, fallback: int
 
 func _unit_setting_index(key: String, value: Variant) -> int:
 	if value is String:
-		if key == "force" and value in ["Н", "кН"]:
-			value += "·м"
+		if key == "force" and value in ["Н", "кН", "Н·м", "кН·м"]:
+			value = "кН/м" if value.begins_with("к") else "Н/м"
 		for i in range(Config.PARAMETER_UNITS[key].size()):
 			if value == Config.PARAMETER_UNITS[key][i][0]:
 				return i
 	return w._safe_setting_int(value, 0, Config.PARAMETER_UNITS[key].size() - 1, 0)
 
-func _step_setting_index(value: Variant) -> int:
-	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
-		for i in range(Config.PARAMETER_STEPS.size()):
-			if is_equal_approx(float(value), Config.PARAMETER_STEPS[i]):
-				return i
-	return 0
-
 func _show_no_project() -> void:
+	w.postprocessor.invalidate()
 	w.active_project = -1
 	w.parameter_edit_pending = false
 	w.pending_parameter_input = null

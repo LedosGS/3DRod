@@ -5,7 +5,7 @@ const RodData = Config.RodData
 const NO_TARGET := Vector2i(-1, -1)
 const SECTION_TARGET := 0
 const NODE_TARGET := 1
-const HOVER_DELAY_MS := 2000
+const HOVER_DELAY_MS := 1000
 
 var w: Variant
 var physical_edges := PackedFloat64Array()
@@ -87,7 +87,8 @@ func _setup_world() -> void:
 	guide_lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w.model_holder.add_child(guide_lines)
 
-func _rebuild_model() -> void:
+func _rebuild_model(invalidate_results: bool = true) -> void:
+	if invalidate_results and w.postprocessor != null: w.postprocessor.invalidate()
 	var saved_offset := physical_scroll_offset()
 	clear_hover()
 	section_meshes.clear()
@@ -235,7 +236,7 @@ func _update_camera() -> void:
 	if w.real_dimensions:
 		var cross_size := max_profile.length() if w.rotation_enabled else max_profile.y
 		view_height = maxf(view_height, cross_size * 1.4)
-	camera.size = maxf(view_height, 1.0e-9)
+	camera.size = maxf(view_height * lerpf(1.0, 1.25, w.postprocessor.transition_progress), 1.0e-9)
 	var world_per_pixel := camera.size / view_size.y
 	_fit_cross_sections(world_per_pixel, camera.size)
 	var work_area := _workspace_rect(view_size)
@@ -246,7 +247,9 @@ func _update_camera() -> void:
 	camera.position = target + camera.basis.z * distance
 	camera.near = maxf(0.001, distance * 0.001)
 	camera.far = distance * 3.0
-	camera.position += target - camera.project_position(work_area.get_center(), distance)
+	var target_screen := work_area.get_center()
+	target_screen.y -= work_area.size.y * 0.27 * w.postprocessor.transition_progress
+	camera.position += target - camera.project_position(target_screen, distance)
 	_update_overlay(view_size, work_area)
 	hover_dirty = true
 
@@ -284,8 +287,11 @@ func _update_overlay(view_size: Vector2, work_area: Rect2) -> void:
 	overlay.set("joints", joints)
 	overlay.set("rods", w.section_parameters)
 	overlay.set("points", w.point_parameters)
+	overlay.set("variable_mode", w.parameters_controller.variable_mode)
+	overlay.set("variable_values", w.parameters_controller.variable_values)
 	overlay.set("selected_node", w.selected_index - 1 if w.selected_kind == "point" else -1)
 	overlay.queue_redraw()
+	w.postprocessor.update_diagrams(joints, work_area)
 	_update_guides(camera, joints, work_area)
 
 func _update_guides(camera: Camera3D, joints: Array[Vector2], work_area: Rect2) -> void:
@@ -311,7 +317,7 @@ func _update_guides(camera: Camera3D, joints: Array[Vector2], work_area: Rect2) 
 
 func toggle_real_dimensions(enabled: bool) -> void:
 	w.real_dimensions = enabled
-	_rebuild_model()
+	_rebuild_model(false)
 	_layout_scheme()
 	w._mark_project_changed()
 
@@ -362,7 +368,7 @@ func update_hover(pointer: Vector2) -> void:
 	if hover_target == NO_TARGET or Time.get_ticks_msec() - hover_started < HOVER_DELAY_MS:
 		return
 	if not hover_popup.visible:
-		hover_label.text = ("Узел %d" if hover_target.x == NODE_TARGET else "Участок %d") % (hover_target.y + 1)
+		hover_label.text = _hover_description(hover_target)
 		hover_popup.size = hover_popup.get_combined_minimum_size()
 		hover_popup.show()
 	var work_area: Rect2 = w.rod_overlay.get("view_rect")
@@ -372,6 +378,16 @@ func update_hover(pointer: Vector2) -> void:
 	if hint_position.y + hover_popup.size.y > work_area.end.y:
 		hint_position.y = pointer.y - hover_popup.size.y - 10.0
 	hover_popup.position = hint_position.clamp(work_area.position, (work_area.end - hover_popup.size).max(work_area.position))
+
+func _hover_description(target: Vector2i) -> String:
+	var i := target.y
+	if target.x == NODE_TARGET:
+		var point: Dictionary = w.point_parameters[i]
+		var support := RodData.support(point, i == 0 or i == w.section_count)
+		var names := {"none": "нет", "fixed": "жёсткая", "pinned": "шарнирная"}
+		return "Узел %d\nF = %s Н\nОпора: %s" % [i + 1, String.num_scientific(absf(RodData.value(point, "node_force"))), names.get(support, support)]
+	var rod: Dictionary = w.section_parameters[i]
+	return "Участок %d\nL = %s м\nA = %s м²\nE = %s Па\n[σ] = %s Па\nq = %s Н/м" % [i + 1, String.num_scientific(RodData.value(rod, "length")), String.num_scientific(RodData.section_area(rod)), String.num_scientific(RodData.value(rod, "elasticity")), String.num_scientific(RodData.value(rod, "sigma")), String.num_scientific(absf(RodData.value(rod, "force")))]
 
 func clear_hover() -> void:
 	hover_dirty = true
@@ -406,7 +422,7 @@ func handle_model_press(event: InputEventMouseButton) -> bool:
 		rotating = true
 		clear_hover()
 		return true
-	if event.button_index != MOUSE_BUTTON_LEFT:
+	if event.button_index != MOUSE_BUTTON_LEFT or w.postprocessor.post_mode:
 		return false
 	var target := _pick_model(event.position)
 	if target == NO_TARGET:
@@ -489,7 +505,8 @@ func _workspace_rect(view_size: Vector2) -> Rect2:
 	if project_width > 0.0:
 		progress = clampf(1.0 + w.sidebar.position.x / project_width, 0.0, 1.0)
 	var left := clampf(lerpf(4.0, w.sidebar.size.x, progress), 0.0, view_size.x)
-	var right := clampf(w.parameters_panel.position.x, left, view_size.x)
+	var right_edge := lerpf(w.parameters_panel.position.x, w.postprocessor.workspace_right(view_size.x), w.postprocessor.transition_progress)
+	var right := clampf(right_edge, left, view_size.x)
 	var bottom := clampf(w.view_toolbar.position.y - 4.0, Config.HEADER_HEIGHT, maxf(Config.HEADER_HEIGHT, view_size.y))
 	return Rect2(left, Config.HEADER_HEIGHT, right - left, bottom - Config.HEADER_HEIGHT)
 
@@ -575,9 +592,18 @@ func _layout_scheme() -> void:
 		return
 	if w.scheme_buttons.size() != w.section_count * 2 + 3:
 		return
+	var editing: bool = not w.postprocessor.post_mode
+	var minus: Button = w.scheme_buttons[-2]
+	var plus: Button = w.scheme_buttons[-1]
+	minus.visible = editing
+	plus.visible = editing
 	var view_size: Vector2 = w.get_viewport().get_visible_rect().size
+	var work_area := _workspace_rect(view_size)
 	var width := view_size.x / 3.0
-	var center_x := _workspace_rect(view_size).get_center().x
+	var action_gap := clampf(work_area.size.x * 0.10, 16.0, 42.0)
+	if editing:
+		width = clampf(width, 1.0, maxf(1.0, work_area.size.x - 2.0 * (action_gap + 15.0)))
+	var center_x := work_area.get_center().x
 	var left := center_x - width / 2.0
 	var y := Config.HEADER_HEIGHT + (view_size.y - Config.HEADER_HEIGHT) * 0.22
 	var visible_sections: int = w._visible_sections()
@@ -594,6 +620,9 @@ func _layout_scheme() -> void:
 	w.view_toolbar.position = Vector2(center_x - toolbar_width / 2.0, maxf(Config.HEADER_HEIGHT, view_size.y - toolbar_minimum.y - 10.0))
 	w.zoom_out_button.disabled = visible_sections >= w.section_count
 	w.zoom_in_button.disabled = visible_sections <= 1
+	if w.postprocessor.post_mode:
+		w._update_camera()
+		return
 	var diameter := clampf(width / (visible_sections * 2.0) - 2.0, 12.0, 30.0) / 1.5
 	var point_size := diameter * 0.8
 	var section_size := Vector2(diameter * 1.5, diameter * 0.8)
@@ -601,8 +630,8 @@ func _layout_scheme() -> void:
 	var pixels_per_meter := width / span
 	var start: float = padding - w._scroll_offset() * pixels_per_meter
 	_layout_scheme_items(start, pixels_per_meter, padding, width, left, y, point_size, section_size)
-	w._place_button(w.scheme_buttons[w.section_count * 2 + 1], Vector2(left - 42, y), Vector2(30, 30))
-	w._place_button(w.scheme_buttons[w.section_count * 2 + 2], Vector2(left + width + 42, y), Vector2(30, 30))
+	w._place_button(minus, Vector2(left - action_gap, y), Vector2(30, 30))
+	w._place_button(plus, Vector2(left + width + action_gap, y), Vector2(30, 30))
 	w._update_camera()
 
 func _layout_scheme_items(start: float, pixels_per_meter: float, padding: float, width: float, left: float, y: float, point_size: float, section_size: Vector2) -> void:
@@ -709,8 +738,10 @@ func _place_button(button: Button, center: Vector2, button_size: Vector2) -> voi
 	button.size = button_size
 
 func _add_section() -> void:
+	if w.active_project < 0 or w.postprocessor.post_mode:
+		return
 	w._commit_section_input()
-	w.section_parameters.append(w._new_section_parameters())
+	w.section_parameters.append(w.parameters_controller._new_section_parameters(true))
 	w.point_parameters.append({})
 	w.section_count += 1
 	w._rebuild_model()
@@ -720,7 +751,7 @@ func _add_section() -> void:
 	w._mark_project_changed()
 
 func _remove_section() -> void:
-	if w.active_project < 0 or w.section_count <= Config.MIN_SECTIONS:
+	if w.active_project < 0 or w.postprocessor.post_mode or w.section_count <= Config.MIN_SECTIONS:
 		return
 	w._commit_section_input()
 	var last: int = w.section_count - 1

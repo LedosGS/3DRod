@@ -1,0 +1,119 @@
+{
+	"points": [
+		{},
+		{},
+		{},
+		{
+			"force": -2.0,
+			"multipliers": {
+				"node_force": -2.0
+			}
+		},
+		{},
+		{}
+	],
+	"rods": [
+		{
+			"area": 2.0,
+			"elasticity": 1000000000.0,
+			"force": 0.0,
+			"length": 1.0,
+			"multipliers": {
+				"area": 2.0
+			},
+			"sigma": 1000000.0
+		},
+		{
+			"area": 1.0000000000000002,
+			"elasticity": 1000000000.0,
+			"force": 3.0,
+			"height": 1.4142135623730951,
+			"length": 1.0,
+			"multipliers": {
+				"force": 3.0
+			},
+			"shape": "triangle",
+			"sigma": 1000000.0,
+			"width": 1.4142135623730951
+		},
+		{
+			"area": 1.0,
+			"elasticity": 1000000000.0,
+			"force": 0.0,
+			"length": 1.0,
+			"multipliers": {
+				"area": 1.0
+			},
+			"sigma": 1000000.0
+		},
+		{
+			"area": 1.0,
+			"elasticity": 1000000000.0,
+			"force": 0.0,
+			"length": 1.0,
+			"multipliers": {
+				"area": 1.0
+			},
+			"sigma": 1000000.0
+		},
+		{
+			"area": 1.0,
+			"elasticity": 1000000000.0,
+			"force": 3.0,
+			"length": 1.0,
+			"multipliers": {
+				"area": 1.0,
+				"force": 3.0
+			},
+			"sigma": 1000000.0
+		}
+	],
+	"settings": {
+		"points": {
+			"steps": {
+				"force": 1.0
+			},
+			"units": {
+				"force": "Н"
+			}
+		},
+		"real_dimensions": false,
+		"scroll_offset": 0.0,
+		"selected_index": 1,
+		"selected_kind": "point",
+		"sidebar_expanded": false,
+		"steps": {
+			"area": 1.0,
+			"elasticity": 1.0,
+			"force": 1.0,
+			"height": 1.0,
+			"length": 1.0,
+			"radius": 1.0,
+			"sigma": 1.0,
+			"width": 1.0
+		},
+		"units": {
+			"area": "см²",
+			"elasticity": "ГПа",
+			"force": "Н/м",
+			"height": "м",
+			"length": "м",
+			"radius": "м",
+			"sigma": "МПа",
+			"width": "м"
+		},
+		"variable_mode": true,
+		"variable_values": {
+			"area": 1.0,
+			"elasticity": 1000000000.0,
+			"force": 1.0,
+			"height": 1.0,
+			"length": 1.0,
+			"node_force": 1.0,
+			"radius": 1.0,
+			"sigma": 1000000.0,
+			"width": 1.0
+		},
+		"zoom_visible_sections": 5
+	}
+}

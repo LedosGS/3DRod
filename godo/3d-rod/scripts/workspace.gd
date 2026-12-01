@@ -4,12 +4,14 @@ const Config = preload("res://scripts/workspace/constants.gd")
 const UiController = preload("res://scripts/workspace/ui_controller.gd")
 const ParametersController = preload("res://scripts/workspace/parameters_controller.gd")
 const RodController = preload("res://scripts/workspace/rod_controller.gd")
+const Postprocessor = preload("res://scripts/workspace/postprocessor.gd")
 const ProjectController = preload("res://scripts/workspace/project_controller.gd")
 
 var ui_controller
 var parameters_controller
 var rod_controller
 var project_controller
+var postprocessor
 
 var section_count := Config.MIN_SECTIONS
 var section_parameters: Array[Dictionary] = []
@@ -40,9 +42,7 @@ var validation_label: Label
 var validation_timer: Timer
 var parameter_inputs: Dictionary = {}
 var parameter_unit_indices: Dictionary = {}
-var parameter_step_indices: Dictionary = {}
 var parameter_unit_selectors: Dictionary = {}
-var parameter_step_selectors: Dictionary = {}
 var open_projects: Array[Dictionary] = []
 var recent_project_folders := {"open": "", "save": ""}
 var active_project := -1
@@ -78,6 +78,7 @@ func _ready() -> void:
 	parameters_controller = ParametersController.new(self)
 	rod_controller = RodController.new(self)
 	project_controller = ProjectController.new(self)
+	postprocessor = Postprocessor.new(self)
 	recent_project_folders = Config.ProjectCache.read_folders()
 	FileDialog.set_recent_list(recent_project_folders["recent"])
 	for _i in range(section_count):
@@ -128,8 +129,13 @@ func _input(event: InputEvent) -> void:
 		return
 
 	var variables_panel: PanelContainer = parameters_controller.variables_panel
-	if pointer_position.y < Config.HEADER_HEIGHT or sidebar.get_global_rect().has_point(pointer_position) or parameters_panel.get_global_rect().has_point(pointer_position) or view_toolbar.get_global_rect().has_point(pointer_position) or (variables_panel.visible and variables_panel.get_global_rect().has_point(pointer_position)):
+	var over_side_panel: bool = postprocessor.contains_pointer(pointer_position) if postprocessor.post_mode else parameters_panel.get_global_rect().has_point(pointer_position)
+	if pointer_position.y < Config.HEADER_HEIGHT or sidebar.get_global_rect().has_point(pointer_position) or over_side_panel or view_toolbar.get_global_rect().has_point(pointer_position) or (variables_panel.visible and variables_panel.get_global_rect().has_point(pointer_position)):
 		return
+	if postprocessor.post_mode and rod_scroll.max_value > rod_scroll.page and not Input.is_key_pressed(KEY_CTRL):
+		# A vertical wheel scrolls along the rod while the results are visible.
+		gesture_delta.x = gesture_delta.y if is_zero_approx(gesture_delta.x) else gesture_delta.x
+		gesture_delta.y = 0.0
 	if not is_zero_approx(gesture_delta.x):
 		rod_scroll.value += gesture_delta.x * _visible_span() * 0.08
 	if not is_zero_approx(gesture_delta.y):
@@ -185,12 +191,6 @@ func _unit_factor(key: String) -> float:
 
 func _on_parameter_unit_selected(index: int, key: String) -> void:
 	parameters_controller._on_parameter_unit_selected(index, key)
-
-func _on_parameter_step_selected(index: int, key: String) -> void:
-	parameters_controller._on_parameter_step_selected(index, key)
-
-func _scale_parameter(key: String, multiplier: float) -> void:
-	parameters_controller._scale_parameter(key, multiplier)
 
 func _refresh_parameter_input(key: String) -> void:
 	parameters_controller._refresh_parameter_input(key)
@@ -302,9 +302,6 @@ func _safe_setting_int(value: Variant, minimum: int, maximum: int, fallback: int
 
 func _unit_setting_index(key: String, value: Variant) -> int:
 	return project_controller._unit_setting_index(key, value)
-
-func _step_setting_index(value: Variant) -> int:
-	return project_controller._step_setting_index(value)
 
 func _show_no_project() -> void:
 	project_controller._show_no_project()

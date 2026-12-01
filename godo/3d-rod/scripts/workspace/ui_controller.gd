@@ -122,9 +122,16 @@ func _setup_header(header: PanelContainer) -> void:
 	row.add_child(w.save_button)
 	row.add_child(file_menu)
 	w.parameters_controller.setup_variables_panel(row)
+	w.postprocessor.setup(row)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
+	var ready_label := Label.new()
+	ready_label.text = "Расчёт готов"
+	ready_label.add_theme_font_size_override("font_size", 13)
+	ready_label.hide()
+	row.add_child(ready_label)
+	w.postprocessor.ready_label = ready_label
 	var calculate := Button.new()
 	calculate.text = "Рассчитать"
 	calculate.custom_minimum_size = Vector2(120, 32)
@@ -284,17 +291,21 @@ func _layout() -> void:
 	w.sidebar.position = Vector2(0 if w.sidebar_expanded else -left_width, Config.HEADER_HEIGHT)
 	w.sidebar_button.position = Vector2(left_width, 8)
 	w.sidebar_button.size = Vector2(32, 32)
-	var right_width := minf(250.0, view_size.x * 0.23)
-	w.parameters_panel.position = Vector2(view_size.x - right_width + 4, Config.HEADER_HEIGHT + 4)
-	w.parameters_panel.size = Vector2(maxf(right_width - 8, 0), maxf(view_size.y - Config.HEADER_HEIGHT - 8, 0))
 	w._set_frame(0, Rect2(0, 0, view_size.x, 4))
 	w._set_frame(1, Rect2(0, maxf(view_size.y - 4, 0), view_size.x, 4))
 	w._set_frame(2, Rect2(0, 0, 4, view_size.y))
 	w._set_frame(3, Rect2(maxf(view_size.x - 4, 0), 0, 4, view_size.y))
-	w._set_frame(4, Rect2(view_size.x - right_width, Config.HEADER_HEIGHT, 4, maxf(view_size.y - Config.HEADER_HEIGHT, 0)))
 	w._set_frame(5, Rect2(0, Config.HEADER_HEIGHT - 4, view_size.x, 8))
+	layout_model(view_size)
+
+func layout_model(view_size: Vector2) -> void:
+	var editor_width := minf(250.0, view_size.x * 0.23)
+	w.parameters_panel.position = Vector2(view_size.x - editor_width + 4.0, Config.HEADER_HEIGHT + 4.0)
+	w.parameters_panel.size = Vector2(maxf(editor_width - 8.0, 0.0), maxf(view_size.y - Config.HEADER_HEIGHT - 8.0, 0.0))
+	w.postprocessor.layout(view_size)
+	w.frame_edges[4].visible = not w.postprocessor.post_mode
+	w._set_frame(4, Rect2(view_size.x - editor_width, Config.HEADER_HEIGHT, 4, maxf(view_size.y - Config.HEADER_HEIGHT, 0)))
 	w._layout_scheme()
-	w._update_camera()
 
 func _set_frame(index: int, rect: Rect2) -> void:
 	w.frame_edges[index].position = rect.position

@@ -7,6 +7,8 @@ const ARROW_LENGTH := 22.0
 const LABEL_SIZE := 17
 
 var view_rect := Rect2()
+var variable_mode := false
+var variable_values: Dictionary = {}
 var joints: Array[Vector2] = []
 var rods: Array[Dictionary] = []
 var points: Array[Dictionary] = []
@@ -78,14 +80,14 @@ func _draw_section_loads(index: int, slots: Vector2i) -> void:
 		var center := start + direction * (left_space + (float(i) + 0.5) * step)
 		_draw_arrow(center, direction * sign_of_load, length, DISTRIBUTED_COLOR)
 	var label_anchor := start + direction * (left_space + available / 2.0)
-	_draw_caption(label_anchor, _force_caption(rods[index], "force", index, "Н·м"), DISTRIBUTED_COLOR)
+	_draw_caption(label_anchor, _force_caption(rods[index], "force", "Н/м"), DISTRIBUTED_COLOR)
 
 func _draw_node_load(index: int, start: Vector2, axis: Vector2, space: float, at_right: bool = false) -> void:
 	var force := RodData.value(points[index], "node_force")
 	var length := minf(ARROW_LENGTH, space * 0.86)
 	var center := start + axis * (space - length / 2.0 if at_right else length / 2.0)
 	_draw_arrow(center, axis if force > 0.0 else -axis, length, NODE_COLOR)
-	_draw_caption(center, _force_caption(points[index], "node_force", index, "Н"), NODE_COLOR)
+	_draw_caption(center, _force_caption(points[index], "node_force", "Н"), NODE_COLOR)
 
 func _draw_arrow(center: Vector2, direction: Vector2, length: float, color: Color) -> void:
 	if length < 0.7:
@@ -138,9 +140,11 @@ func _draw_caption(anchor: Vector2, caption: String, color: Color) -> void:
 			return
 		box.position.y -= metrics.y + 4.0
 
-func _force_caption(record: Dictionary, key: String, index: int, unit: String) -> String:
-	if RodData.is_symbolic(record, key):
-		return RodData.symbol(key, index)
+func _force_caption(record: Dictionary, key: String, unit: String) -> String:
+	if variable_mode:
+		var multiplier := absf(RodData.multiplier(record, key, variable_values[key]))
+		var symbol: String = RodData.SYMBOLS[key]
+		return symbol if multiplier == 1.0 else "%s × %s" % [String.num_scientific(multiplier), symbol]
 	var value := absf(RodData.value(record, key))
 	var exponent := floori(log(value) / log(10.0))
 	var base := clampi(exponent, -308, 308)
